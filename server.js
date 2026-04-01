@@ -50,16 +50,18 @@ app.get('/api/menu-items/:id', async (c) => {
 app.post('/api/menu-items', async (c) => {
   try {
     const body = await c.req.json();
-    const { name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order } = body;
+    const { name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order, annotations, annotations_enabled } = body;
 
     if (!name || !category || price == null) {
       return c.json({ success: false, error: 'name, category, and price are required' }, 400);
     }
 
     const meta = await execute(
-      `INSERT INTO menu_items (name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [name, description || '', category, price, poster_url || '', model_url_android || '', model_url_ios || '', is_recommended ? 1 : 0, is_active !== false ? 1 : 0, sort_order || 0]
+      `INSERT INTO menu_items (name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order, annotations, annotations_enabled)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [name, description || '', category, price, poster_url || '', model_url_android || '', model_url_ios || '',
+        is_recommended ? 1 : 0, is_active !== false ? 1 : 0, sort_order || 0,
+        annotations ? JSON.stringify(annotations) : '[]', annotations_enabled ? 1 : 0]
     );
 
     return c.json({ success: true, id: meta.last_row_id });
@@ -73,12 +75,31 @@ app.put('/api/menu-items/:id', async (c) => {
   try {
     const id = c.req.param('id');
     const body = await c.req.json();
-    const { name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order } = body;
+    const { name, description, category, price, poster_url, model_url_android, model_url_ios, is_recommended, is_active, sort_order, annotations, annotations_enabled } = body;
 
     await execute(
-      `UPDATE menu_items SET name=?, description=?, category=?, price=?, poster_url=?, model_url_android=?, model_url_ios=?, is_recommended=?, is_active=?, sort_order=?, updated_at=datetime('now')
+      `UPDATE menu_items SET name=?, description=?, category=?, price=?, poster_url=?, model_url_android=?, model_url_ios=?, is_recommended=?, is_active=?, sort_order=?, annotations=?, annotations_enabled=?, updated_at=datetime('now')
        WHERE id=?`,
-      [name, description || '', category, price, poster_url || '', model_url_android || '', model_url_ios || '', is_recommended ? 1 : 0, is_active ? 1 : 0, sort_order || 0, id]
+      [name, description || '', category, price, poster_url || '', model_url_android || '', model_url_ios || '',
+        is_recommended ? 1 : 0, is_active ? 1 : 0, sort_order || 0,
+        annotations ? JSON.stringify(annotations) : '[]', annotations_enabled ? 1 : 0, id]
+    );
+
+    return c.json({ success: true });
+  } catch (e) {
+    return c.json({ success: false, error: e.message }, 500);
+  }
+});
+
+// PUT /api/menu-items/:id/annotations — update just annotations
+app.put('/api/menu-items/:id/annotations', async (c) => {
+  try {
+    const id = c.req.param('id');
+    const { annotations, annotations_enabled } = await c.req.json();
+
+    await execute(
+      `UPDATE menu_items SET annotations=?, annotations_enabled=?, updated_at=datetime('now') WHERE id=?`,
+      [JSON.stringify(annotations || []), annotations_enabled ? 1 : 0, id]
     );
 
     return c.json({ success: true });
@@ -113,8 +134,8 @@ app.post('/api/analytics/track', async (c) => {
       `INSERT INTO analytics_events (event_type, item_id, item_name, item_category, item_price, properties, device_type, browser, session_id, search_query)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [event_type, item_id || null, item_name || null, item_category || null, item_price || null,
-       properties ? JSON.stringify(properties) : null, device_type || null, browser || null,
-       session_id || null, search_query || null]
+        properties ? JSON.stringify(properties) : null, device_type || null, browser || null,
+        session_id || null, search_query || null]
     );
 
     return c.json({ success: true });
@@ -136,8 +157,8 @@ app.post('/api/analytics/track-batch', async (c) => {
         `INSERT INTO analytics_events (event_type, item_id, item_name, item_category, item_price, properties, device_type, browser, session_id, search_query)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [ev.event_type, ev.item_id || null, ev.item_name || null, ev.item_category || null, ev.item_price || null,
-         ev.properties ? JSON.stringify(ev.properties) : null, ev.device_type || null, ev.browser || null,
-         ev.session_id || null, ev.search_query || null]
+        ev.properties ? JSON.stringify(ev.properties) : null, ev.device_type || null, ev.browser || null,
+        ev.session_id || null, ev.search_query || null]
       );
     }
 
